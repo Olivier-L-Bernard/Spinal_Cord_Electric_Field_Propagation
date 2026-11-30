@@ -184,7 +184,7 @@ for w in omega2:
         yw = (sigw/gamw)
         yg = (sigg/gamg)
 
-        sinc_kx = np.sinc(kx * we / (2 * np.pi))
+        sinc_kx = np.sinc(kx * we / (2 * np.pi)) #the factor pi in the denominator comes from the fact that numpy.sinc(u) = sinc(pi u)/u, to correct this, we need to add a pi in the denominator
         s2 = kx**2 *abs(sinc_kx)**2
 
         # ---------------------------------------------------------------------
@@ -216,12 +216,6 @@ for w in omega2:
         vw  = np.array([1, yw], dtype=complex)
         vl  = np.array([1, yl], dtype=complex)
 
-        # [E0,H0] a la surface de l'electrode (scalé par exp(-Gamma))
-        GM  = md @ ml @ mw  @ vg      # 4c long   -> grey matter
-        GMl = md @ ml @ mwl @ vg      # 4c court  -> grey matter
-        GW  = md @ ml @ vw            # 3c MB     -> dernier milieu = MB
-        GM3 = md @ ml @ vg            # 3c MG     -> dernier milieu = MG
-        GH  = md @ vl                 # CSF       -> dernier milieu = CSF
         vg_gm = np.array([1, yg], dtype=complex)
         vg_wml = mwl @ vg_gm
         vg_wm = mw @ vg_gm
@@ -236,94 +230,24 @@ for w in omega2:
         scale_gms = scale_0 * np.exp(-2 * smotl.real)
         scale_gm3 = scale_0 * np.exp(-2 * smot2.real)
 
-        f_pin.append(0.5 * scale_0 * np.real(v_0[0] * np.conj(v_0[1])))
-        f_csf.append(0.5 * scale_csf * np.real(vg_csf[0] * np.conj(vg_csf[1])))
-        f_wm.append(0.5 * scale_wm * np.real(vg_wm[0] * np.conj(vg_wm[1])))
-        f_gm.append(0.5 * scale_gm * np.real(vg_gm[0] * np.conj(vg_gm[1])))
-        f_gms.append(0.5 * scale_gms * np.real(vg_gm[0] * np.conj(vg_gm[1])))
-        f_gm3.append(0.5 * scale_gm3 * np.real(vg_gm[0] * np.conj(vg_gm[1]))) 
-
-        # Champ E a la surface (scalé) et admittance d'entree (sans echelle)
-        eraw  = GM[0]  ; hraw  = GM[1]
-        erawl = GMl[0] ; hrawl = GMl[1]
-        eraw2 = GW[0]  ; hraw2 = GW[1]
-        erawg = GM3[0] ; hrawg = GM3[1]
-        eraw3 = GH[0]  ; hraw3 = GH[1]
-
-        Yin4c  = hraw/eraw
-        Yin4l  = hrawl/erawl
-        Yin3w  = hraw2/eraw2
-        Yin3g  = hrawg/erawg
-        Yin2   = hraw3/eraw3
-
-        
-
-        # NUMERATEUR : puissance livree au dernier milieu pour E_surface = sinc
-        #   0.5*Re(y_L)*|E_L|^2 ,  |E_L|^2 = s2 * exp(-2 Re Gamma) / |E0_scalé|^2
-
-        
-        fct4c  = 0.5*yg.real*s2*abs(np.exp(-smot.real) )**2/abs(eraw)**2
-        fct4cl = 0.5*yg.real*s2*abs(np.exp(-smotl.real))**2/abs(erawl)**2
-        fct3cw = 0.5*yw.real*s2*abs(np.exp(-smot2.real))**2/abs(eraw2)**2
-        fct3cg = 0.5*yg.real*s2*abs(np.exp(-smot2.real))**2/abs(erawg)**2
-        fct2cs = 0.5*yl.real*s2*abs(np.exp(-smot3.real))**2/abs(eraw3)**2
-
-        # DENOMINATEUR : puissance entrant dans l'empilement a l'electrode
-        # (0.5*Re(Yin)*|sinc|^2). Pour comparer a une dura semi-infinie,
-        # remplacer Yin.real par yd.real (des valeurs > 100% deviennent alors possibles).
-        fct4cd  = 0.5*Yin4c.real*s2
-        fct4cld = 0.5*Yin4l.real*s2
-        fct3cwd = 0.5*Yin3w.real*s2
-        fct3cgd = 0.5*Yin3g.real*s2
-        fct2csd = 0.5*Yin2.real*s2
+        f_pin.append(0.5 * scale_0 * np.real(v_0[0] * np.conj(v_0[1]))) #Dura in
+        f_csf.append(0.5 * scale_csf * np.real(vg_csf[0] * np.conj(vg_csf[1]))) #Dura to CSF
+        f_wm.append(0.5 * scale_wm * np.real(vg_wm[0] * np.conj(vg_wm[1]))) #CSF to WM
+        f_gm.append(0.5 * scale_gm * np.real(vg_gm[0] * np.conj(vg_gm[1]))) #WM to GM long
+        f_gms.append(0.5 * scale_gms * np.real(vg_gm[0] * np.conj(vg_gm[1]))) #WM to GM short
+        f_gm3.append(0.5 * scale_gm3 * np.real(vg_gm[0] * np.conj(vg_gm[1]))) #CSF to GM
 
         ij+=1
         xk.append(kx)
 
-        p_dura_in_4c.append(0.5 * (s2 / abs(GM[0]) ** 2) * np.real(GM[0] * np.conj(GM[1])))
-        p_dura_in_4cl.append(0.5 * (s2 / abs(GMl[0]) ** 2) * np.real(GMl[0] * np.conj(GMl[1])))
-        p_dura_in_3w.append(0.5 * (s2 / abs(GW[0]) ** 2) * np.real(GW[0] * np.conj(GW[1])))
-        p_dura_in_3g.append(0.5 * (s2 / abs(GM3[0]) ** 2) * np.real(GM3[0] * np.conj(GM3[1])))
-        p_dura_in_2c.append(0.5 * (s2 / abs(GH[0]) ** 2) * np.real(GH[0] * np.conj(GH[1])))
-
-
-        fonction4c.append(fct4c)
-        fonction4cd.append(fct4cd)
-        fonction4l.append(fct4cl)
-        fonction4ld.append(fct4cld)
-        fonction3w.append(fct3cw)
-        fonction3wd.append(fct3cwd)
-        fonction3g.append(fct3cg)
-        fonction3gd.append(fct3cgd)
-        fonction2.append(fct2cs)
-        fonction2d.append(fct2csd)
-
     den = trapz(f_pin, kk)
 
-    pct_csf_entry.append(100.0 * trapz(f_csf, kk) / den)
-    pct_wm_entry.append(100.0 * trapz(f_wm, kk) / den)
-    pct_gm_entry.append(100.0 * trapz(f_gm, kk) / den)
-    pct_gms_entry.append(100.0 * trapz(f_gms, kk) / den)
-    pct_gm3_entry.append(100.0 * trapz(f_gm3, kk) / den)
+    pct_csf_entry.append(100.0 * trapz(f_csf, kk) / den) #In CSF
+    pct_wm_entry.append(100.0 * trapz(f_wm, kk) / den) #In WM
+    pct_gm_entry.append(100.0 * trapz(f_gm, kk) / den) #In GM long
+    pct_gms_entry.append(100.0 * trapz(f_gms, kk) / den) #In GM short
+    pct_gm3_entry.append(100.0 * trapz(f_gm3, kk) / den) #In GM 3 layers
 
-    den_4c = trapz(p_dura_in_4c, kk)
-    den_4cl = trapz(p_dura_in_4cl, kk)
-    den_3w = trapz(p_dura_in_3w, kk)
-    den_3g = trapz(p_dura_in_3g, kk)
-    den_2c = trapz(p_dura_in_2c, kk)
-
-    G2 = trapz( fonction4c, xk)/den_4c #trapz( fonction4cd, xk)
-    GG2 = trapz( fonction4l, xk)/den_4cl #trapz( fonction4ld, xk)
-    GGG2 = trapz( fonction3w, xk)/den_3w #trapz( fonction3wd, xk)
-    GGGG2 = trapz( fonction3g,xk)/den_3g #trapz( fonction3gd, xk)
-    GH2 = trapz( fonction2, xk)/den_2c #trapz( fonction2d, xk)
-    #print(w,GGG2)
-    # Stockage
-    g00_final.append(100*G2)
-    g00_final2.append(100*GG2)
-    g00_final3.append(100*GGG2)
-    g00_final4.append(100*GGGG2)
-    g00_final5.append(100*GH2)
     print(ij)
 # Conversion de la liste en tableau de résultats NumPy
 
@@ -356,5 +280,5 @@ plt.ylabel(r"Power percentage ($\%$)",fontsize=font) #axe y delta s
 
 plt.tight_layout()
 plt.legend(ncol=2, loc='best',   frameon= False, fontsize= 25)
-#plt.savefig('PowerFlux.pdf',bbox_inches='tight')
+plt.savefig('PowerFlux.pdf',bbox_inches='tight')
 plt.show()
