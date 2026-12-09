@@ -1,0 +1,79 @@
+import numpy as np
+import pyvista as pv
+from scipy.spatial import cKDTree
+
+files = {
+    "Dura": "Dura.vtk",
+    "CSF": "CSF.vtk",
+    "WM": "WM.vtk",
+    "GM": "GM.vtk",
+}
+
+meshes = {}
+vol_stats = {}
+
+for name, fname in files.items():
+  m = pv.read(fname)
+  meshes[name] = m
+
+  # Replace 'potential' below if your VTK file uses a different scalar name
+  V_pt = m.point_data["potential"]
+
+  # Convert point data to cell centers and compute 3D volume-weighted mean V
+  m_cell = m.point_data_to_cell_data().compute_cell_sizes(
+      length=False, area=False, volume=True
+  )
+  vol = m_cell.cell_data["Volume"]
+  V_vol_avg = float(np.sum(m_cell.cell_data["potential"] * vol) / np.sum(vol))
+
+  vol_stats[name] = {
+      "V_max": float(np.max(V_pt)),
+      "V_min": float(np.min(V_pt)),
+      "V_vol_avg": V_vol_avg,
+  }
+
+# Input / electrode reference at the top of Dura
+dura = meshes["Dura"]
+V_max_in = vol_stats["Dura"]["V_max"]
+
+# Active contact nodes (within 95% of peak applied potential on Dura)
+elec_mask = dura.point_data["potential"] >= 0.95 * V_max_in
+V_elec_in = float(np.mean(dura.point_data["potential"][elec_mask]))
+
+print(
+    f"Input Reference (Dura): V_max = {V_max_in:.4f} V | "
+    f"V_elec_mean (>=95%) = {V_elec_in:.4f} V (n={elec_mask.sum()} nodes)\n"
+)
+
+# 1. Interface potential V and % reaching each layer boundary
+print("=== 1. INTERFACE POTENTIAL V & % REACHING EACH BOUNDARY ===")
+interfaces = [
+    ("Dura -> CSF", meshes["Dura"], meshes["CSF"]),
+    ("CSF -> WM", meshes["CSF"], meshes["WM"]),
+    ("WM -> GM", meshes["WM"], meshes["GM"]),
+]
+
+for label, m_out, m_in in interfaces:
+  dists, _ = cKDTree(m_out.points).query(m_in.points, distance_upper_bound=1e-6)
+  mask = dists < 1e-6
+
+  V_int = m_in.point_data["potential"][mask]
+  pct_max = 100.0 * np.max(V_int) / V_max_in
+  pct_mean = 100.0 * np.mean(V_int) / V_elec_in
+
+  print(
+      f"{label:12s} (n={mask.sum():5d}): "
+      f"V_max = {np.max(V_int):8.4f} V ({pct_max:6.2f}% of V_max_in) | "
+      f"V_mean = {np.mean(V_int):8.4f} V ({pct_mean:6.2f}% of V_elec_in)"
+  )
+
+# 2. Whole-domain V (peak, min, and volume-weighted average) per tissue layer
+print("\n=== 2. WHOLE-DOMAIN POTENTIAL V & % PER TISSUE LAYER ===")
+for name, st in vol_stats.items():
+  pct_max = 100.0 * st["V_max"] / V_max_in
+  pct_vol = 100.0 * st["V_vol_avg"] / V_elec_in
+  print(
+      f"{name:12s}: "
+      f"V_max = {st['V_max']:8.4f} V ({pct_max:6.2f}%) | "
+      f"V_vol_avg = {st['V_vol_avg']:8.4f} V ({pct_vol:6.2f}%)"
+  )
