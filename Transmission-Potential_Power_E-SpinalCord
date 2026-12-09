@@ -1,0 +1,351 @@
+import numpy as np
+from matplotlib import pyplot as plt
+from scipy.special import j0
+
+"""
+Works from 0 to 1E12 Hz since at low f, the capacitive terms -> 0
+"""
+# np.trapz a ete retire dans NumPy 2.x
+trapz = getattr(np, "trapezoid", None) or np.trapz
+
+# =========================================================================
+# 1. PARAMÈTRES ET CONSTANTES (Gabriel et al. 1996)
+# =========================================================================
+alphaMB = np.array([0.1, 0.1, 0.3, 0.02])
+DpermMB = np.array([32.0, 100.0, 4e4, 3.5e7])
+tauMB = np.array([7.96e-12, 7.96e-9, 53.05e-6, 7.958e-3])
+sigmaMB = 0.02
+
+alphaMG = np.array([0.1, 0.15, 0.22, 0.00])
+DpermMG = np.array([45.0, 400.0, 2e5, 4.5e7])
+tauMG = np.array([7.96e-12, 15.92e-9, 106.1e-6, 5.305e-3])
+sigmaMG = 0.02
+
+alphaDu = np.array([0.15, 0.1, 0.2, 0.0])
+perminfDu = 4.0
+DpermDu = np.array([40.0, 200.0, 10000.0, 1e6])
+tauDu = np.array([7.958e-12, 7.958e-9, 1.592e-4, 1.592e-2])
+sigmaDu = 0.06
+
+sigmaLCF = 1.7
+alphaLCF = np.array([0.1, 0.0, 0.0, 0.0])
+perminfLCF = 4.0
+DpermLCF = np.array([65.0, 40.0, 0.0, 0.0])
+tauLCF = np.array([7.958e-12, 1.592e-9, 1.592e-4, 1.592e-2])
+
+perminf = 4.0
+permvide = 8.8541878128e-12
+lumiere = 2.998e8
+
+# Épaisseurs des couches (m) : VRAIES épaisseurs, pas des positions cumulées
+d_du = 0.54E-3 #0.28e-3   # dura
+a_val = 1.1e-3   # CSF
+b_val = 1.5E-3     # matière blanche, config "long"
+b_val2 = 0.75e-3  # matière blanche, config "court"
+
+pct_csf_entry = []
+pct_wm_entry = []
+pct_gm_entry = []
+pct_gms_entry = []
+pct_gm3_entry = []
+
+we, wel = 1e-3, 2E-3
+KFAC, NK = 1, 600        # NK must be EVEN (k=0 gives y=0 -> 0/0).  k-range = +-KFAC*2*pi/w   (the old +-1*2*pi/w stops at the first sinc null: too short for point amplitudes)
+kk = np.linspace(-KFAC * 2 * np.pi / we,  KFAC * 2 * np.pi / we,  NK)
+ky = np.linspace(-KFAC * 2 * np.pi / wel, KFAC * 2 * np.pi / wel, NK)
+
+V0r = 13.0                 # electrode voltage (peak, V)
+x0, y0 = 0.0, 0.0        # observation point (m), (0,0) = electrode centre
+z_ref = 0.035E-3 #0.1e-3           # depth inside the dura used as "incoming" reference for J and E
+amp = {n: {q: [] for q in ("phi", "J", "Ez", "E")}
+       for n in ("CSF", "WM", "GM",              # 4 layers, long WM   (Dura->CSF, path a = WM, path d = GM)
+                 "CSF_3L", "GM_3L",              # 3 layers: dura/CSF/GM        (path b = GM_3L)
+                 "CSF_short", "WM_short", "GM_short")}   # 4 layers, short WM  (path c = GM_short)
+
+omega2 = np.logspace(1, 8, num=60, endpoint=True, base=10.0) # [1.6E3] #
+#cutooff = 0.4e8
+
+# Précalcul des grilles (kx, kky) et du terme sinc^2 indépendant de w
+KX, KY = np.meshgrid(kk, ky, indexing="ij")
+KX2 = KX * KX
+KY2 = KY * KY
+sinc_2d = (we * wel) * np.sinc(KX * we / (2 * np.pi)) * np.sinc(KY * wel / (2 * np.pi))
+PH = np.exp(1j * (KX * x0 + KY * y0))
+S2 = np.abs(sinc_2d) ** 2 #S2 = np.abs(j0(KX*we/2) * j0(KY*we/2))**2  #
+
+
+def apply_layer(v0, v1, gam, y, thickness):
+    """Applique la matrice de couche scalée M @ [v0, v1] sur des tableaux 2D."""
+    emm = np.exp(-gam * thickness)
+    emp = np.exp( gam * thickness)
+    outgoing = 0.5 * (emp + emm)
+    incoming = 0.5 * (emp - emm)
+    out0 = outgoing * v0 + (incoming / y) * v1 #phi
+    out1 = (y * incoming) * v0 + outgoing * v1 #J
+    return out0, out1
+
+
+def point(F_hat):
+    """Field value at (x0,y0):  (1/4pi^2) * double integral of F_hat(kx,ky) e^{j(kx x0 + ky y0)}."""
+    return trapz(trapz(F_hat * PH, ky, axis=1), kk, axis=0) / (4 * np.pi ** 2)
+
+
+def amp_block(top, csf_top, targets, gamd, yd, sigd):
+    """Amplitude ratios (%) for ONE layer stack.
+    top      = (v0, v1) at the top of the dura of this stack
+    csf_top  = (v0, v1) at the top of the CSF of the SAME stack (builds the dura reference at depth z_ref)
+    targets  = {name: (v0, v1, sigma_z)} vectors at the top of the layers whose amplitude is wanted"""
+    A = V0r * sinc_2d / (top[0] + zc * top[1])                               # complex source amplitude of this stack
+    r0, r1 = apply_layer(csf_top[0], csf_top[1], gamd, yd, d_du - z_ref)    # (Phi, J) in the dura at depth z_ref
+    Jref = point(A * r1)
+    Eref = np.sqrt(abs(point(-1j * KX * A * r0)) ** 2 + abs(point(-1j * KY * A * r0)) ** 2 + abs(Jref / sigd) ** 2)
+    out = {}
+    for name, (p, j, sz) in targets.items():
+        phi, Jz = point(A * p), point(A * j)
+        Ez = Jz / sz                                                        # Jz continuous, sigma_z jumps
+        Ex, Ey = point(-1j * KX * A * p), point(-1j * KY * A * p)
+        out[name] = dict(phi=100 * abs(phi) / abs(point(A*top[0])) ,#V0,
+                         J=100 * abs(Jz) / abs(Jref),
+                         Ez=100 * abs(Ez) / abs(Jref / sigd),
+                         E=100 * np.sqrt(abs(Ex) ** 2 + abs(Ey) ** 2 + abs(Ez) ** 2) / Eref)
+    return out
+
+
+def double_trapz(arr_2d):
+    """Intègre un tableau 2D d'abord sur ky (axis=1), puis sur kk (axis=0)."""
+    return trapz(trapz(arr_2d, ky, axis=1), kk, axis=0)
+
+
+# =========================================================================
+# 2. CALCUL VECTORISÉ VIA NUMPY
+# =========================================================================
+for idx, w in enumerate(omega2):
+    deuxpif = 2 * np.pi * w
+    iw_eps0 = 1j * deuxpif * permvide
+
+    # Calculs Cole-Cole vectorisés sur les 4 termes de relaxation
+    varepMG = np.sum(DpermMG / (1.0 + (1j * deuxpif * tauMG) ** (1.0 - alphaMG)))
+    varepDu = np.sum(DpermDu / (1.0 + (1j * deuxpif * tauDu) ** (1.0 - alphaDu)))
+    varepMB = np.sum(DpermMB / (1.0 + (1j * deuxpif * tauMB) ** (1.0 - alphaMB)))
+    varepLCF = np.sum(DpermLCF / (1.0 + (1j * deuxpif * tauLCF) ** (1.0 - alphaLCF)))
+
+    # Permittivités complexes globales
+    varepMBB = perminf + varepMB + sigmaMB / iw_eps0
+    varepMBBl = perminf + varepMB + 0.6 / iw_eps0
+    varepMGG = perminf + varepMG + sigmaMG / iw_eps0
+    varepDuu = perminfDu + varepDu + sigmaDu / iw_eps0
+    varepLCFF = perminfLCF + varepLCF + sigmaLCF / iw_eps0
+
+    varepMB2 = varepMBB.real + 1j * abs(varepMBB.imag)
+    varepMBl2 = varepMBBl.real + 1j * abs(varepMBBl.imag)
+    varepMG2 = varepMGG.real + 1j * abs(varepMGG.imag)
+    varepDu2 = varepDuu.real + 1j * abs(varepDuu.imag)
+    varepLCF2 = varepLCFF.real + 1j * abs(varepLCFF.imag)
+
+    minus_iw_eps0 = -iw_eps0
+    sigd = minus_iw_eps0 * varepDu2
+    sigl = minus_iw_eps0 * varepLCF2
+    sigw = minus_iw_eps0 * varepMB2
+    sigwl = minus_iw_eps0 * varepMBl2
+    sigg = minus_iw_eps0 * varepMG2
+
+    # Indices de réfraction (Réels et Imaginaires)
+    def refractive_index(eps):
+        re, im = eps.real, abs(eps.imag)
+        mod_val = np.hypot(re, im)
+        n_re = np.sqrt(0.5 * (mod_val + re))
+        n_im = np.sqrt(0.5 * (mod_val - re))
+        return n_re, n_im
+
+    nMB, nMBii = refractive_index(varepMB2)
+    nMG, nMGii = refractive_index(varepMG2)
+    nLCF, nLCFii = refractive_index(varepLCF2)
+    nDu, nDuii = refractive_index(varepDu2)
+
+    fsurc = deuxpif / lumiere
+    kkd = fsurc * (nDu + 1j * nDuii)
+    kkl = fsurc * (nLCF + 1j * nLCFii)
+    kkw = fsurc * (nMB + 1j * nMBii)
+    kkg = fsurc * (nMG + 1j * nMGii)
+
+    # Constantes de propagation 2D (600 x 600)
+    siglsigh = sigwl / sigw
+    k_perp2 = KX2 + KY2
+    kw_perp2 = KX2 + siglsigh * KY2
+
+    #if w < cutooff:
+    gamd = np.sqrt(k_perp2)
+    gaml = np.sqrt(k_perp2)
+    gamw = np.sqrt(kw_perp2)
+    gamg = np.sqrt(k_perp2)
+    #else:
+        #gamd = np.sqrt(KX2 - kkd ** 2)
+        #gaml = np.sqrt(KX2 - kkl ** 2)
+        #gamw = np.sqrt(kw_perp2 - kkw ** 2)
+        #gamg = np.sqrt(KX2 - kkg ** 2)
+
+    yd = sigd * gamd #dura
+    yl = sigl * gaml #CSF
+    yw = sigw * gamw #WM
+    yg = sigg * gamg #GM
+
+    # Condition de sortie : vg = [1, yg]
+    vg0 = np.ones_like(yg, dtype=complex)
+    vg1 = yg
+
+    # Chaînes de couches (2D arrays)
+    wml0, wml1 = apply_layer(vg0, vg1, gamw, yw, b_val2) 
+    wm0, wm1 = apply_layer(vg0, vg1, gamw, yw, b_val)
+    csf0, csf1 = apply_layer(wm0, wm1, gaml, yl, a_val)
+    v0_0, v0_1 = apply_layer(csf0, csf1, gamd, yd, d_du) 
+
+    v0s_tmp0, v0s_tmp1 = apply_layer(wml0, wml1, gaml, yl, a_val) #top
+    v0s0, v0s1 = apply_layer(v0s_tmp0, v0s_tmp1, gamd, yd, d_du)
+
+    v3l_tmp0, v3l_tmp1 = apply_layer(vg0, vg1, gaml, yl, a_val) #top
+    v3l0, v3l1 = apply_layer(v3l_tmp0, v3l_tmp1, gamd, yd, d_du)
+
+    # Facteurs d'échelle
+    smot = gamd * d_du + gaml * a_val + gamw * b_val
+    smotl = gamd * d_du + gaml * a_val + gamw * b_val2
+    smot2 = gamd * d_du + gaml * a_val
+    smot3 = gamd * d_du
+
+    Q_cpe, alpha_cpe = 0.35, 0.85   # smooth Pt/Ir specific CPE (F*s^(a-1)/m^2) & exponent
+    zc = 1.0 / (Q_cpe * (1j * deuxpif) ** alpha_cpe) + 1e-6   # ohm*m^2 (1e-6 floor regularizes high-f edge singularity)
+
+    #zc is contact impedance in ohm*m^2 = Z[ohm] * electrode area (we*wel), NOT Z itself. zc=0: flux % depend on KFAC (edge singularity); zc>0 regularises
+    scale_0 = S2 / (abs(v0_0 + zc*v0_1)**2 )
+    scale_w = S2 / (abs(wm0 + zc*wm1)**2 )
+    scalegs = S2 / (abs(v0s0 + zc*v0s1)**2 )
+    scaleg3 = S2 / (abs(v3l0 + zc*v3l1)**2 )
+
+    scale_csf = scale_0# * np.exp(-2.0 * smot3.real)
+    scale_wm = scale_w# * np.exp(-2.0 * smot2.real)
+    scale_gm = scale_0 #* np.exp(-2.0 * smot.real)
+    scale_gms = scalegs# * np.exp(-2.0 * smotl.real)
+    scale_gm3 = scaleg3 #* np.exp(-2.0 * smot2.real)
+
+    # Flux 2D
+    f_pin_2d = 0.5 * scale_0 * np.real(v0_0 * np.conj(v0_1))
+    f_pins_2d = 0.5 * scalegs * np.real(v0s0 * np.conj(v0s1))
+    f_pin3l_2d = 0.5 * scaleg3 * np.real(v3l0 * np.conj(v3l1))
+    f_pinw_2d = 0.5 * scale_0 * np.real(wm0 * np.conj(wm1))
+
+    f_csf_2d = 0.5 * scale_csf * np.real(csf0 * np.conj(csf1))
+    f_wm_2d = 0.5 * scale_0 * np.real(wm0 * np.conj(wm1)) #0.5 * scale_wm * np.real(wm0 * np.conj(wm1))
+    f_gm_2d = 0.5 * scale_gm * np.real(vg0 * np.conj(vg1))
+    f_gms_2d = 0.5 * scale_gms * np.real(vg0 * np.conj(vg1))
+    f_gm3_2d = 0.5 * scale_gm3 * np.real(vg0 * np.conj(vg1))
+
+    den = double_trapz(f_pin_2d)
+    dens = double_trapz(f_pins_2d)
+    den3 = double_trapz(f_pin3l_2d)
+    denw = double_trapz(f_pinw_2d)
+
+    pct_csf_entry.append(100.0 * double_trapz(f_csf_2d) / den)
+    pct_wm_entry.append(100.0 * double_trapz(f_wm_2d) / den) #pct_wm_entry.append(100.0 * double_trapz(f_wm_2d) / denw)
+    pct_gm_entry.append(100.0 * double_trapz(f_gm_2d) / den)
+    pct_gms_entry.append(100.0 * double_trapz(f_gms_2d) / dens)
+    pct_gm3_entry.append(100.0 * double_trapz(f_gm3_2d) / den3)
+    #vc0 = np.ones_like(yl, dtype=complex); vc1 = yl
+    #d0, d1 = apply_layer(vc0, vc1, gamd, yd, d_du)
+    #sc = S2/np.abs(d0+ zc*d1)**2
+    #T_csf_simple = 100*double_trapz(0.5*sc*np.exp(-2*smot3.real)*np.real(yl)) / double_trapz(0.5*sc*np.real(d0*np.conj(d1)))
+    ##print(idx+1, T_csf_simple)
+
+    # ---------------- AMPLITUDES: the three stacks of the power plot ----------------
+    stacks = (
+        # 4 layers, long WM  : CSF = "Dura to CSF", WM = path a, GM = path d
+        amp_block((v0_0, v0_1), (csf0, csf1),
+                  {"CSF": (csf0, csf1, sigl), "WM": (wm0, wm1, sigw), "GM": (vg0, vg1, sigg)}, gamd, yd, sigd),
+        # 3 layers (no WM)   : GM = path b
+        amp_block((v3l0, v3l1), (v3l_tmp0, v3l_tmp1),
+                  {"CSF_3L": (v3l_tmp0, v3l_tmp1, sigl), "GM_3L": (vg0, vg1, sigg)}, gamd, yd, sigd),
+        # 4 layers, short WM : GM = path c
+        amp_block((v0s0, v0s1), (v0s_tmp0, v0s_tmp1),
+                  {"CSF_short": (v0s_tmp0, v0s_tmp1, sigl), "WM_short": (wml0, wml1, sigw),
+                   "GM_short": (vg0, vg1, sigg)}, gamd, yd, sigd),
+    )
+    for res in stacks:
+        for name, d in res.items():
+            for q, v in d.items():
+                amp[name][q].append(v)
+    print(idx + 1, "w", w)
+
+# =========================================================================
+# 3. AFFICHAGE
+# =========================================================================
+font = 31
+fig, ax = plt.subplots(ncols=1, nrows=1, sharex=True, figsize=(13, 8))
+
+plt.hlines(y=0, xmin=0, xmax=1e8, linewidth=2, color="grey", linestyle="dashed")
+#plt.axvline(x=4e7, ymin=-0.5 / 36.5, ymax=17.7 / 36.5, linewidth=2, linestyle="dashed", color="grey")
+
+plt.xscale("log")
+plt.xticks([1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11])
+plt.yticks([0, 5, 10, 15, 20, 25, 30, 35])
+ax.xaxis.get_minor_locator().set_params(numticks=12, subs=[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9])
+ax.tick_params(which="minor", width=2, length=5)
+ax.tick_params(axis="both", which="major", width=3, length=10, labelsize=font)
+
+plt.annotate(text=r"(i)", xy=(3e10, 33), fontsize=font)
+
+plt.plot(omega2, pct_wm_entry, marker="s", markersize=7, linestyle="dashed", linewidth=2, color="black", label="Path a")
+plt.plot(omega2, pct_gm3_entry, marker="o", markersize=7, linestyle="dashed", linewidth=2, color="#FF2C16", fillstyle="none", markeredgecolor="#FF2C16", label="Path b")
+plt.plot(omega2, pct_gms_entry, marker=">", markersize=7, linestyle="-", linewidth=2, color="#1083D4", label="Path c")
+plt.plot(omega2, pct_gm_entry, marker="x", markersize=10, linestyle="dotted", linewidth=3, color="#882255", label="Path d")
+plt.plot(omega2, pct_csf_entry, marker="*", markersize=10, linestyle="-", linewidth=2, color="tab:green", label="Dura to CSF")
+
+plt.ylim(-0.03,13.6)
+plt.xlim(1e1, 1e8)
+plt.xlabel(r"Frequency (Hz)", fontsize=font)
+plt.ylabel(r"Transmited power ($\%$)", fontsize=font)
+plt.tight_layout()
+plt.legend(ncol=2, loc="best", frameon=False, fontsize=25)
+
+# ---- amplitude figure (same curves and styles as the power figure) ----
+curves = [("WM",       "Path a", dict(marker="s", ms=7, ls="dashed", color="black")),
+          ("GM_3L",    "Path b", dict(marker="o", ms=7, ls="dashed", color="#FF2C16", mfc="none")),
+          ("GM_short", "Path c", dict(marker=">", ms=7, ls="-",      color="#1083D4")),
+          ("GM",       "Path d", dict(marker="x", ms=10, ls="dotted", color="#882255", lw=3)),
+          ("CSF",      "Dura to CSF", dict(marker="*", ms=10, ls="-", color="tab:green"))]
+
+fig2, axa = plt.subplots(1, 1, figsize=(13, 8))
+axa.tick_params(which='minor',width=2, length=5)
+axa.tick_params(axis='both', which='major',width=3, length=10, labelsize=31)
+axa.set_xlim(1E1,1E8)
+axa.set_ylim(5E-1,1.75E1)
+axa.set_xscale("log"); axa.set_yscale("log")
+axa.set_xlabel("Frequency (Hz)", fontsize=31)
+axa.set_ylabel(r"$|\Phi|/|\Phi_0|$ (%)", fontsize = 31 ) #at top of layer (%)", fontsize=31)
+for key, lab, kw in curves:
+    kw = {"lw": 2, **kw}
+    axa.plot(omega2, amp[key]["phi"], label=lab, **kw)
+#axa.legend(frameon=False, fontsize=25, ncol=2)
+plt.annotate(text=r"(i)", xy=(1.5E1, 1.2E1), fontsize=font)
+plt.annotate(text=r"Dura to CSF", xy=(2E3, 4.2E0), color = "tab:green", fontsize=font)
+plt.annotate(text=r"Path a", xy=(2E3, 1.63E0), color = "k", fontsize=font)
+plt.annotate(text='', xy=( 1.917E3, 1.755E0 ), xytext=(1.091E3, 2.09E0 ), arrowprops=dict(lw=3,arrowstyle='-', color = 'k'))
+plt.annotate(text=r"Path b", xy=(4E4, 2.25E0), color =  "#FF2C16", fontsize=font)
+plt.annotate(text='', xy=( 3.659E4, 2.43E0), xytext=( 2.178E4, 2.172E0 ), arrowprops=dict(lw=3,arrowstyle='-', color = '#FF2C16'))
+plt.annotate(text=r"Path c", xy=(4E4, 1.04E0), color="#1083D4",  fontsize=font)
+plt.annotate(text=r"Path d", xy=(2E3, 0.63E0) , color="#882255", fontsize=font)
+plt.tight_layout()
+#plt.savefig('VVbabt.pdf',bbox_inches='tight')
+
+fig3, axb = plt.subplots(1, 1, figsize=(13, 8))
+axb.tick_params(which='minor',width=2, length=5)
+axb.tick_params(axis='both', which='major',width=3, length=10, labelsize=31)
+axb.set_xlim(1E1,1E8)
+axb.set_ylim(-0.03,2.81)
+for key, lab, kw in curves:
+    kw = {"lw": 2, **kw}
+    axb.plot(omega2, amp[key]["E"],   label=lab, **kw)
+axb.set_xscale("log"); axa.set_yscale("log")
+axb.set_xlabel("Frequency (Hz)", fontsize=31)
+axb.set_ylabel(r"$|E|$ / $|E|_{dura,\,z_{ref}}$ (%)", fontsize=31)
+axb.legend(frameon=False, fontsize=25, ncol=2)
+plt.tight_layout()
+
+plt.show()
