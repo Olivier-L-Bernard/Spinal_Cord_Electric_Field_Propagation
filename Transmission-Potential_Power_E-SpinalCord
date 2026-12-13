@@ -1,6 +1,7 @@
 import numpy as np
 from matplotlib import pyplot as plt
 from scipy.special import j0
+from brokenaxes import brokenaxes
 
 """
 Works from 0 to 1E12 Hz since at low f, the capacitive terms -> 0
@@ -344,7 +345,8 @@ axa.set_xlim(1E1, 1E8)
 axa.set_ylim(5E-1, 1.75E1)
 axa.set_xscale("log"); axa.set_yscale("log")
 axa.set_xlabel("Frequency (Hz)", fontsize=31)
-axa.set_ylabel(r"$|\Phi|/|\Phi_0|$ (%)", fontsize=31) #at top of layer (%)", fontsize=31)
+#axa.set_ylabel(r"$|\Phi|/|\Phi_0|$ (%)", fontsize=31) #at top of layer (%)", fontsize=31)
+axa.set_ylabel(r"Transmitted $\phi_n (z)$ (%)", fontsize=31) #at top of layer (%)", fontsize=31)
 for key, lab, kw in curves:
     kw = {"lw": 2, **kw}
     axa.plot(omega2, amp[key]["phi"], label=lab, **kw)
@@ -373,6 +375,7 @@ axb.set_xlabel("Frequency (Hz)", fontsize=31)
 axb.set_ylabel(r"$|E|$ / $|E|_{dura,\,z_{ref}}$ (%)", fontsize=31)
 axb.legend(frameon=False, fontsize=25, ncol=2)
 plt.tight_layout()
+#plt.show(False)
 
 # =========================================================================
 # 4. BIPHASIC RECTANGULAR PULSE SYNTHESIS (SUM OVER HARMONICS f_m = m * f0)
@@ -410,13 +413,13 @@ for key, lab, _ in curves:
     peak_pct = 100.0 * np.max(np.abs(phi_t)) / np.max(np.abs(v_e_t))
     print(f"  {lab:12s} | RMS ratio = {rms_pct:6.3f}% | Peak ratio = {peak_pct:6.3f}%")
 
-fig4, axp = plt.subplots(1, 1, figsize=(13, 6))
+fig4, axp = plt.subplots(1, 1, figsize=(13, 8))
 plt.hlines(y=0, xmin=-10, xmax=610, linewidth=2, color="grey", linestyle="dashed")
 for key, lab, kw in curves:
     axp.plot(t * 1e6, 100*pulse_waveforms[key], label=lab, lw=3, linestyle=kw["ls"], color=kw["color"])
 axp.set_xlabel(r"Time ($\mu$s)", fontsize=31)
 axp.set_ylabel(r"Transmitted $\phi_n(t)$ (%)", fontsize=31)
-axp.legend(frameon=False, fontsize=20, ncol=2)
+axp.legend(frameon=False, fontsize=22.5, ncol=2)
 axp.tick_params(which='minor', width=2, length=5)
 axp.tick_params(axis='both', which='major', width=3, length=10, labelsize=31)
 plt.xlim(-10,610)
