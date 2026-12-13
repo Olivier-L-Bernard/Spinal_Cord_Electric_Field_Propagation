@@ -426,6 +426,6 @@ plt.xticks([0,75,150,225,300,375,450,525,600])
 plt.yticks([-4,-3,-2,-1,0,1,2,3,4])
 plt.tight_layout()
 
-plt.savefig("Pulse_transmitted.eps", bbox_inches="tight")
-plt.savefig("Pulse_transmitted.pdf", bbox_inches="tight")
+#plt.savefig("Pulse_transmitted.eps", bbox_inches="tight")
+#plt.savefig("Pulse_transmitted.pdf", bbox_inches="tight")
 plt.show()
