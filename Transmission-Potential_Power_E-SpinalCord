@@ -57,7 +57,7 @@ ky = np.linspace(-KFAC * 2 * np.pi / wel, KFAC * 2 * np.pi / wel, NK)
 V0r = 13.0                 # electrode voltage (peak, V)
 x0, y0 = 0.0, 0.0        # observation point (m), (0,0) = electrode centre
 z_ref = 0.035E-3 #0.1e-3           # depth inside the dura used as "incoming" reference for J and E
-amp = {n: {q: [] for q in ("phi", "J", "Ez", "E")}
+amp = {n: {q: [] for q in ("phi", "H", "J", "Ez", "E")}
        for n in ("CSF", "WM", "GM",              # 4 layers, long WM   (Dura->CSF, path a = WM, path d = GM)
                  "CSF_3L", "GM_3L",              # 3 layers: dura/CSF/GM        (path b = GM_3L)
                  "CSF_short", "WM_short", "GM_short")}   # 4 layers, short WM  (path c = GM_short)
@@ -99,12 +99,15 @@ def amp_block(top, csf_top, targets, gamd, yd, sigd):
     r0, r1 = apply_layer(csf_top[0], csf_top[1], gamd, yd, d_du - z_ref)    # (Phi, J) in the dura at depth z_ref
     Jref = point(A * r1)
     Eref = np.sqrt(abs(point(-1j * KX * A * r0)) ** 2 + abs(point(-1j * KY * A * r0)) ** 2 + abs(Jref / sigd) ** 2)
+    phi0 = point(A * top[0])
     out = {}
     for name, (p, j, sz) in targets.items():
         phi, Jz = point(A * p), point(A * j)
         Ez = Jz / sz                                                        # Jz continuous, sigma_z jumps
         Ex, Ey = point(-1j * KX * A * p), point(-1j * KY * A * p)
-        out[name] = dict(phi=100 * abs(phi) / abs(point(A*top[0])) ,#V0,
+        H = phi / phi0                                                      # complex transfer ratio Phi_layer / Phi_top
+        out[name] = dict(phi=100 * abs(H),
+                         H=H,
                          J=100 * abs(Jz) / abs(Jref),
                          Ez=100 * abs(Ez) / abs(Jref / sigd),
                          E=100 * np.sqrt(abs(Ex) ** 2 + abs(Ey) ** 2 + abs(Ez) ** 2) / Eref)
@@ -174,15 +177,15 @@ for idx, w in enumerate(omega2):
     kw_perp2 = KX2 + siglsigh * KY2
 
     #if w < cutooff:
-    gamd = np.sqrt(k_perp2)
-    gaml = np.sqrt(k_perp2)
-    gamw = np.sqrt(kw_perp2)
-    gamg = np.sqrt(k_perp2)
+    #gamd = np.sqrt(k_perp2)
+    #gaml = np.sqrt(k_perp2)
+    #gamw = np.sqrt(kw_perp2)
+    #gamg = np.sqrt(k_perp2)
     #else:
-        #gamd = np.sqrt(KX2 - kkd ** 2)
-        #gaml = np.sqrt(KX2 - kkl ** 2)
-        #gamw = np.sqrt(kw_perp2 - kkw ** 2)
-        #gamg = np.sqrt(KX2 - kkg ** 2)
+    gamd = np.sqrt(k_perp2 - kkd ** 2)
+    gaml = np.sqrt(k_perp2 - kkl ** 2)
+    gamw = np.sqrt(kw_perp2 - kkw ** 2)
+    gamg = np.sqrt(k_perp2 - kkg ** 2)
 
     yd = sigd * gamd #dura
     yl = sigl * gaml #CSF
@@ -194,10 +197,10 @@ for idx, w in enumerate(omega2):
     vg1 = yg
 
     # Chaînes de couches (2D arrays)
-    wml0, wml1 = apply_layer(vg0, vg1, gamw, yw, b_val2) 
+    wml0, wml1 = apply_layer(vg0, vg1, gamw, yw, b_val2)
     wm0, wm1 = apply_layer(vg0, vg1, gamw, yw, b_val)
     csf0, csf1 = apply_layer(wm0, wm1, gaml, yl, a_val)
-    v0_0, v0_1 = apply_layer(csf0, csf1, gamd, yd, d_du) 
+    v0_0, v0_1 = apply_layer(csf0, csf1, gamd, yd, d_du)
 
     v0s_tmp0, v0s_tmp1 = apply_layer(wml0, wml1, gaml, yl, a_val) #top
     v0s0, v0s1 = apply_layer(v0s_tmp0, v0s_tmp1, gamd, yd, d_du)
@@ -212,7 +215,7 @@ for idx, w in enumerate(omega2):
     smot3 = gamd * d_du
 
     Q_cpe, alpha_cpe = 0.35, 0.85   # smooth Pt/Ir specific CPE (F*s^(a-1)/m^2) & exponent
-    zc = 1.0 / (Q_cpe * (1j * deuxpif) ** alpha_cpe) + 1e-6   # ohm*m^2 (1e-6 floor regularizes high-f edge singularity)
+    zc = 1.0 / (Q_cpe * (-1j * deuxpif) ** alpha_cpe) + 1e-6   # ohm*m^2 (1e-6 floor regularizes high-f edge singularity)
 
     #zc is contact impedance in ohm*m^2 = Z[ohm] * electrode area (we*wel), NOT Z itself. zc=0: flux % depend on KFAC (edge singularity); zc>0 regularises
     scale_0 = S2 / (abs(v0_0 + zc*v0_1)**2 )
@@ -277,32 +280,55 @@ for idx, w in enumerate(omega2):
 # 3. AFFICHAGE
 # =========================================================================
 font = 31
-fig, ax = plt.subplots(ncols=1, nrows=1, sharex=True, figsize=(13, 8))
+fig, (axi, axii) = plt.subplots(ncols=1, nrows=2, sharex=True, figsize=(13, 8))
 
 plt.hlines(y=0, xmin=0, xmax=1e8, linewidth=2, color="grey", linestyle="dashed")
 #plt.axvline(x=4e7, ymin=-0.5 / 36.5, ymax=17.7 / 36.5, linewidth=2, linestyle="dashed", color="grey")
 
 plt.xscale("log")
 plt.xticks([1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11])
-plt.yticks([0, 5, 10, 15, 20, 25, 30, 35])
-ax.xaxis.get_minor_locator().set_params(numticks=12, subs=[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9])
-ax.tick_params(which="minor", width=2, length=5)
-ax.tick_params(axis="both", which="major", width=3, length=10, labelsize=font)
+axi.set_yticks([3, 5.5, 8, 10.5, 13])
+axii.set_yticks([0, 0.25, 0.5, 0.75, 1])
+#axi.xaxis.get_minor_locator().set_params(numticks=12, subs=[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9])
+axi.tick_params(axis="x", which="both", width=0, length=0)
+axi.tick_params(axis="y", which="major", width=3, length=10, labelsize=font)
+axii.xaxis.get_minor_locator().set_params(numticks=12, subs=[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9])
+axii.tick_params(which="minor", width=2, length=5)
+axii.tick_params(axis="both", which="major", width=3, length=10, labelsize=font)
+
+axi.spines['bottom'].set_visible(False)
+axii.spines['top'].set_visible(False)
 
 plt.annotate(text=r"(i)", xy=(3e10, 33), fontsize=font)
 
-plt.plot(omega2, pct_wm_entry, marker="s", markersize=7, linestyle="dashed", linewidth=2, color="black", label="Path a")
-plt.plot(omega2, pct_gm3_entry, marker="o", markersize=7, linestyle="dashed", linewidth=2, color="#FF2C16", fillstyle="none", markeredgecolor="#FF2C16", label="Path b")
-plt.plot(omega2, pct_gms_entry, marker=">", markersize=7, linestyle="-", linewidth=2, color="#1083D4", label="Path c")
-plt.plot(omega2, pct_gm_entry, marker="x", markersize=10, linestyle="dotted", linewidth=3, color="#882255", label="Path d")
-plt.plot(omega2, pct_csf_entry, marker="*", markersize=10, linestyle="-", linewidth=2, color="tab:green", label="Dura to CSF")
 
-plt.ylim(-0.03,13.6)
+d = .85
+#Draw markers and the broken places
+kwargs = dict(marker=[(-1, -d), (1, d)], markersize=15,
+              linestyle='none', color='k', mec='k', mew=1, clip_on=False)
+
+axi.plot([0, 1], [0, 0], transform=axi.transAxes, **kwargs)
+axii.plot([0, 1], [1, 1], transform=axii.transAxes, **kwargs)
+
+axii.plot(omega2, pct_wm_entry, marker="s", markersize=7, linestyle="dashed", linewidth=2, color="black", label="Path a")
+axii.plot(omega2, pct_gm3_entry, marker="o", markersize=7, linestyle="dashed", linewidth=2, color="#FF2C16", fillstyle="none", markeredgecolor="#FF2C16", label="Path b")
+axii.plot(omega2, pct_gms_entry, marker=">", markersize=7, linestyle="-", linewidth=2, color="#1083D4", label="Path c")
+axii.plot(omega2, pct_gm_entry, marker="x", markersize=10, linestyle="dotted", linewidth=3, color="#882255", label="Path d")
+axi.plot(omega2, pct_csf_entry, marker="*", markersize=10, linestyle="-", linewidth=2, color="tab:green", label="Dura to CSF")
+
+h1, l1 = axi.get_legend_handles_labels()
+h2, l2 = axii.get_legend_handles_labels()
+axi.legend(h1 + h2, l1 + l2, ncol=2, loc="best", frameon=False, fontsize=25)
+
+axi.set_ylim(2.7, 13)
+axii.set_ylim(-0.03, 1)
 plt.xlim(1e1, 1e8)
 plt.xlabel(r"Frequency (Hz)", fontsize=font)
-plt.ylabel(r"Transmited power ($\%$)", fontsize=font)
+axi.set_ylabel(r"Transmited power ($\%$)", fontsize=font)
+axi.yaxis.label.set_position((0, 0))
 plt.tight_layout()
-plt.legend(ncol=2, loc="best", frameon=False, fontsize=25)
+#plt.savefig('Powah.eps', bbox_inches='tight')
+
 
 # ---- amplitude figure (same curves and styles as the power figure) ----
 curves = [("WM",       "Path a", dict(marker="s", ms=7, ls="dashed", color="black")),
@@ -312,40 +338,94 @@ curves = [("WM",       "Path a", dict(marker="s", ms=7, ls="dashed", color="blac
           ("CSF",      "Dura to CSF", dict(marker="*", ms=10, ls="-", color="tab:green"))]
 
 fig2, axa = plt.subplots(1, 1, figsize=(13, 8))
-axa.tick_params(which='minor',width=2, length=5)
-axa.tick_params(axis='both', which='major',width=3, length=10, labelsize=31)
-axa.set_xlim(1E1,1E8)
-axa.set_ylim(5E-1,1.75E1)
+axa.tick_params(which='minor', width=2, length=5)
+axa.tick_params(axis='both', which='major', width=3, length=10, labelsize=31)
+axa.set_xlim(1E1, 1E8)
+axa.set_ylim(5E-1, 1.75E1)
 axa.set_xscale("log"); axa.set_yscale("log")
 axa.set_xlabel("Frequency (Hz)", fontsize=31)
-axa.set_ylabel(r"$|\Phi|/|\Phi_0|$ (%)", fontsize = 31 ) #at top of layer (%)", fontsize=31)
+axa.set_ylabel(r"$|\Phi|/|\Phi_0|$ (%)", fontsize=31) #at top of layer (%)", fontsize=31)
 for key, lab, kw in curves:
     kw = {"lw": 2, **kw}
     axa.plot(omega2, amp[key]["phi"], label=lab, **kw)
 #axa.legend(frameon=False, fontsize=25, ncol=2)
 plt.annotate(text=r"(i)", xy=(1.5E1, 1.2E1), fontsize=font)
-plt.annotate(text=r"Dura to CSF", xy=(2E3, 4.2E0), color = "tab:green", fontsize=font)
-plt.annotate(text=r"Path a", xy=(2E3, 1.63E0), color = "k", fontsize=font)
-plt.annotate(text='', xy=( 1.917E3, 1.755E0 ), xytext=(1.091E3, 2.09E0 ), arrowprops=dict(lw=3,arrowstyle='-', color = 'k'))
-plt.annotate(text=r"Path b", xy=(4E4, 2.25E0), color =  "#FF2C16", fontsize=font)
-plt.annotate(text='', xy=( 3.659E4, 2.43E0), xytext=( 2.178E4, 2.172E0 ), arrowprops=dict(lw=3,arrowstyle='-', color = '#FF2C16'))
-plt.annotate(text=r"Path c", xy=(4E4, 1.04E0), color="#1083D4",  fontsize=font)
-plt.annotate(text=r"Path d", xy=(2E3, 0.63E0) , color="#882255", fontsize=font)
+plt.annotate(text=r"Dura to CSF", xy=(2E3, 4.2E0), color="tab:green", fontsize=font)
+plt.annotate(text=r"Path a", xy=(2E3, 1.55E0), color="k", fontsize=font)
+plt.annotate(text='', xy=(1.917E3, 1.755E0), xytext=(1.091E3, 2.09E0), arrowprops=dict(lw=3, arrowstyle='-', color='k'))
+plt.annotate(text=r"Path b", xy=(4E4, 2.25E0), color="#FF2C16", fontsize=font)
+plt.annotate(text='', xy=(3.659E4, 2.43E0), xytext=(2.178E4, 2.172E0), arrowprops=dict(lw=3, arrowstyle='-', color='#FF2C16'))
+plt.annotate(text=r"Path c", xy=(4E4, 1.08E0), color="#1083D4", fontsize=font)
+plt.annotate(text=r"Path d", xy=(2E3, 0.63E0), color="#882255", fontsize=font)
 plt.tight_layout()
-#plt.savefig('VVbabt.pdf',bbox_inches='tight')
+#plt.savefig('VVbabt.eps', bbox_inches='tight')
 
 fig3, axb = plt.subplots(1, 1, figsize=(13, 8))
-axb.tick_params(which='minor',width=2, length=5)
-axb.tick_params(axis='both', which='major',width=3, length=10, labelsize=31)
-axb.set_xlim(1E1,1E8)
-axb.set_ylim(-0.03,2.81)
+axb.tick_params(which='minor', width=2, length=5)
+axb.tick_params(axis='both', which='major', width=3, length=10, labelsize=31)
+axb.set_xlim(1E1, 1E8)
+axb.set_ylim(-0.03, 2.81)
 for key, lab, kw in curves:
     kw = {"lw": 2, **kw}
-    axb.plot(omega2, amp[key]["E"],   label=lab, **kw)
+    axb.plot(omega2, amp[key]["E"], label=lab, **kw)
 axb.set_xscale("log"); axa.set_yscale("log")
 axb.set_xlabel("Frequency (Hz)", fontsize=31)
 axb.set_ylabel(r"$|E|$ / $|E|_{dura,\,z_{ref}}$ (%)", fontsize=31)
 axb.legend(frameon=False, fontsize=25, ncol=2)
 plt.tight_layout()
 
+# =========================================================================
+# 4. BIPHASIC RECTANGULAR PULSE SYNTHESIS (SUM OVER HARMONICS f_m = m * f0)
+# =========================================================================
+pwd = 300e-6          # phase width (s)
+f0 = 50.0             # pulse repetition rate (Hz); stays inside omega2 = [10, 1e8] Hz
+T_rep = 1.0 / f0
+f_max = 1e6           # Nyquist / upper harmonic cutoff (Hz), safely inside omega2
+m = np.arange(1, int(f_max // f0) + 1)
+f_m = m * f0
+
+# Closed-form Fourier coefficients c_m of symmetric biphasic pulse (+V0r, -V0r, 0)
+c_m = (V0r / (1j * 2.0 * np.pi * m)) * (1.0 - np.exp(-1j * 2.0 * np.pi * f_m * pwd)) ** 2
+
+# Input pulse v_e(t) reconstructed from the same truncated harmonics (fair peak comparison)
+t = np.linspace(0.0, 4.0 * pwd, 2000)
+exp_mt = np.exp(1j * 2.0 * np.pi * np.outer(f_m, t))
+v_e_t = 2.0 * np.real(c_m @ exp_mt)
+
+log_w = np.log10(omega2)
+log_fm = np.log10(f_m)
+
+print(f"\nBiphasic pulse (pwd={pwd*1e6:.0f} us, f0={f0:.0f} Hz, harmonics up to {f_max*1e-6:.1f} MHz):")
+pulse_waveforms = {}
+for key, lab, _ in curves:
+    H_grid = np.asarray(amp[key]["H"], dtype=complex)
+    H_m = (np.interp(log_fm, log_w, H_grid.real)
+           + 1j * np.interp(log_fm, log_w, H_grid.imag))
+
+    phi_m = H_m * c_m
+    phi_t = 2.0 * np.real(phi_m @ exp_mt)
+    pulse_waveforms[key] = phi_t/V0r
+
+    rms_pct = 100.0 * np.sqrt(np.sum(np.abs(phi_m) ** 2) / np.sum(np.abs(c_m) ** 2))
+    peak_pct = 100.0 * np.max(np.abs(phi_t)) / np.max(np.abs(v_e_t))
+    print(f"  {lab:12s} | RMS ratio = {rms_pct:6.3f}% | Peak ratio = {peak_pct:6.3f}%")
+
+fig4, axp = plt.subplots(1, 1, figsize=(13, 6))
+plt.hlines(y=0, xmin=-10, xmax=610, linewidth=2, color="grey", linestyle="dashed")
+for key, lab, kw in curves:
+    axp.plot(t * 1e6, 100*pulse_waveforms[key], label=lab, lw=3, linestyle=kw["ls"], color=kw["color"])
+axp.set_xlabel(r"Time ($\mu$s)", fontsize=31)
+axp.set_ylabel(r"Transmitted $\phi_n(t)$ (%)", fontsize=31)
+axp.legend(frameon=False, fontsize=20, ncol=2)
+axp.tick_params(which='minor', width=2, length=5)
+axp.tick_params(axis='both', which='major', width=3, length=10, labelsize=31)
+plt.xlim(-10,610)
+plt.ylim(-4.7,4.5)
+plt.xticks([0,75,150,225,300,375,450,525,600])
+#plt.xticks([0,50,100,150,200,250,300,350,400,450,500,550,600])
+plt.yticks([-4,-3,-2,-1,0,1,2,3,4])
+plt.tight_layout()
+
+plt.savefig("Pulse_transmitted.eps", bbox_inches="tight")
+plt.savefig("Pulse_transmitted.pdf", bbox_inches="tight")
 plt.show()
