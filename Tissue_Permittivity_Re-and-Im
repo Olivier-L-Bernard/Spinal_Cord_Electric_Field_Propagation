@@ -19,7 +19,7 @@ DpermMB=[32,100,4E4,3.5E7] #
 tauMB = [7.96E-12,7.96E-9,53.05E-6,7.958E-3] #
 sigmaMB = 0.02
 
-alphaMG= [0.1,0.15,0.22,0.00] # DpermMG[i]/(1+(1j*w*tauMG[i])**(1-alphaMG[i]))  
+alphaMG= [0.1,0.15,0.22,0.00] # 
 DpermMG=[45,400,2E5,4.5E7] #
 tauMG = [7.96E-12,15.92E-9,106.1E-6,5.305E-3] #
 sigmaMG = 0.02
@@ -66,6 +66,7 @@ TRMDuii=[]
 l=0
 print(np.pi)
 omega2=np.logspace(1,11,num=60, endpoint=True, base=10.0, dtype=None, axis=0)
+ijc = -1j
 for w in omega2:
 	#print('Frequence:',w)
 	varepMG = 0
@@ -75,23 +76,23 @@ for w in omega2:
 	kG=0
 	kB=0
 	for i in range(len(alphaMG)):
-		varepMG +=  DpermMG[i]/(1+(1j*2*np.pi*w*tauMG[i])**(1-alphaMG[i]))  
-		varepMB +=  DpermMB[i]/(1+(1j*w*2*np.pi*tauMB[i])**(1-alphaMB[i]))
-		varepLCF += DpermLCF[i]/(1+(1j*2*np.pi*w*tauLCF[i])**(1-alphaLCF[i])) 
-		varepDu +=  DpermDu[i]/(1+(1j*2*np.pi*w*tauDu[i])**(1-alphaDu[i])) 
+		varepMG +=  DpermMG[i]/(1+(ijc*2*np.pi*w*tauMG[i])**(1-alphaMG[i]))  
+		varepMB +=  DpermMB[i]/(1+(ijc*w*2*np.pi*tauMB[i])**(1-alphaMB[i]))
+		varepLCF += DpermLCF[i]/(1+(ijc*2*np.pi*w*tauLCF[i])**(1-alphaLCF[i])) 
+		varepDu +=  DpermDu[i]/(1+(ijc*2*np.pi*w*tauDu[i])**(1-alphaDu[i])) 
 		#varep += varep2
 		#print(varepMG)
 		#print(varepDu)
-	varepMB2 = perminf+ varepMB + sigmaMB/(1j*(2*np.pi*w*permvide))
+	varepMB2 = perminf+ varepMB + sigmaMB/(ijc*(2*np.pi*w*permvide))
 	varepirMB.append(varepMB2.real)
 	varepiiMB.append(varepMB2.imag)
-	varepMG2 = perminf+ varepMG+ sigmaMG/(1j*(2*np.pi*w*permvide))# + sigmaMG/(1j*(2*np.pi*w*permvide))
+	varepMG2 = perminf+ varepMG+ sigmaMG/(ijc*(2*np.pi*w*permvide))# 
 	varepirMG.append(varepMG2.real)
 	varepiiMG.append(varepMG2.imag)
-	varepDu2 = perminfDu+ varepDu + sigmaDu/(1j*(2*np.pi*w*permvide))
+	varepDu2 = perminfDu+ varepDu + sigmaDu/(ijc*(2*np.pi*w*permvide))
 	varepirDu.append(varepDu2.real)
 	varepiiDu.append(varepDu2.imag)
-	varepLCF2 = perminfLCF+ varepLCF + sigmaLCF/(1j*(2*np.pi*w*permvide))
+	varepLCF2 = perminfLCF+ varepLCF + sigmaLCF/(ijc*(2*np.pi*w*permvide))
 	varepirLCF.append(varepLCF2.real)
 	varepiiLCF.append(varepLCF2.imag)
 	#print(np.arctan(varepLCF2.imag/varepLCF2.real))
@@ -100,10 +101,10 @@ for w in omega2:
 	TRMDu.append(varepDu2.real)
 	TRMB.append(varepMB2.real)
 	TRML.append(varepLCF2.real)
-	TRMGii.append(abs(varepMG2.imag))
-	TRMDuii.append(abs(varepDu2.imag))
-	TRMBii.append(abs(varepMB2.imag))
-	TRMLii.append(abs(varepLCF2.imag))
+	TRMGii.append((varepMG2.imag))
+	TRMDuii.append((varepDu2.imag))
+	TRMBii.append((varepMB2.imag))
+	TRMLii.append((varepLCF2.imag))
 	l+=1
 
 #Trace des figures
@@ -112,28 +113,27 @@ fig, (ax1,ax2) = plt.subplots(ncols=1, nrows=2,figsize=(13,11))
 int_permiLCF = interp1d(omega2, TRMGii, 'linear', fill_value='extrapolate')
 
 extra = 2
-#White
-ax2.plot(omega2,TRMBii,marker='s',markersize=6+extra,linewidth=2,linestyle='-',color='#2C44E8', fillstyle='none',markeredgecolor='#2C44E8',label=r'n$_{WM}$') ##BF4DDA#'#DC3220'
-#axb.vlines(x=8.4977534E7 ,ymin=3E-3,ymax=40,linewidth=2,linestyle='dashed',color='gray') #1.63E8
-#axb.vlines(x=1.63E8 ,ymin=3E-3,ymax=40,linewidth=2,linestyle='dotted',color='gray') #1.63E8
-ax1.plot(omega2,TRMB,marker='s',markersize=6+extra,linewidth=2, color='#2C44E8', fillstyle='none',markeredgecolor='#2C44E8',linestyle='-',label=r'n$_{WM}$')
-
-#Grey
-#axa.vlines(x=2.25701971E8,ymin=1E-1,ymax=42,linewidth=2,linestyle='dashed',color='gray') #8E8
-ax2.plot(omega2,TRMGii,marker='x',markersize=8+extra,linewidth=2,linestyle='dotted',color='k',label=r'n$_{GM}$') #'#DC3220' rouge
-ax1.plot(omega2,TRMG,marker='x',markersize=8+extra,linewidth=2,linestyle='dotted', color='k',label=r'n$_{GM}$') #'#1A85FF' bleu
-
-
 #Dura
 #axd.vlines(x=1.707352E6,ymin=1E-1,ymax=680,linewidth=2,linestyle='dashed',color='gray')#8.6E7
-ax2.plot(omega2,TRMDuii,marker='>',markersize=6+extra,linewidth=2,linestyle='-',color='#FF0000',label=r'n$_{Dura}$')
-ax1.plot(omega2,TRMDu,marker='>',markersize=6+extra,linewidth=2, color='#FF0000',linestyle='-',label=r'n$_{Dura}$')
+ax2.plot(omega2,TRMDuii,marker='*', markersize=10, linestyle='-',linewidth=2,color='k',label=r'n$_{Dura}$')
+ax1.plot(omega2,TRMDu,marker='*', markersize=10, linestyle='-',linewidth=2,color='k',label=r'n$_{Dura}$')
 
 #CSF
 #axc.vlines(x=4.32876128E8 ,ymin=1E-1,ymax=6E7,linewidth=2,linestyle='dashed',color='gray') #3.1E9
-ax2.plot(omega2,TRMLii,marker='o',markersize=6+extra,linewidth=2,linestyle='dashed',color='#BF4DDA',fillstyle='none',markeredgecolor='#BF4DDA',label=r'n$_{LCF}$')
-ax1.plot(omega2,TRML,marker='o',markersize=6+extra,linewidth=2, color='#BF4DDA',fillstyle='none',markeredgecolor='#BF4DDA',linestyle='dashed',label=r'n$_{LCF}$')
+ax2.plot(omega2,TRMLii,marker='o', markersize=7,  linestyle='dashed',linewidth=2,color='#FF2C16',label=r'n$_{LCF}$')
+ax1.plot(omega2,TRML,marker='o', markersize=7,  linestyle='dashed',linewidth=2,color='#FF2C16',label=r'n$_{LCF}$')
 
+#White
+ax2.plot(omega2,TRMBii,marker='s',  fillstyle='none', markersize=7, linestyle='-', linewidth=2,color='#1083D4', markeredgecolor='#1083D4',label=r'n$_{WM}$') ##BF4DDA#'#DC3220'
+#axb.vlines(x=8.4977534E7 ,ymin=3E-3,ymax=40,linewidth=2,linestyle='dashed',color='gray') #1.63E8
+#axb.vlines(x=1.63E8 ,ymin=3E-3,ymax=40,linewidth=2,linestyle='dotted',color='gray') #1.63E8
+ax1.plot(omega2,TRMB,marker='s',  fillstyle='none', markersize=7, linestyle='-', linewidth=2,color='#1083D4', markeredgecolor='#1083D4',label=r'n$_{WM}$')
+
+
+#Grey
+#axa.vlines(x=2.25701971E8,ymin=1E-1,ymax=42,linewidth=2,linestyle='dashed',color='gray') #8E8
+ax2.plot(omega2,TRMGii,marker='x', markersize=10, linestyle='dotted', linewidth=3,color='#882255',label=r'n$_{GM}$') #'#DC3220' rouge
+ax1.plot(omega2,TRMG,marker='x', markersize=10, linestyle='dotted', linewidth=3,color='#882255',label=r'n$_{GM}$') #'#1A85FF' bleu
 
 
 ax2.set_xlabel(r"Frequency (Hz)",fontsize=font) # axe x température
@@ -188,14 +188,14 @@ ax1.set_yticks([1E1,1E2,1E3,1E4,1E5,1E6,1E7])
 ax2.set_yticks([1E1,1E3,1E5,1E7,1E9])
 
 
-ax1.annotate(text=r'GM', xy=(2.3E2,1.7E6), color= 'k', fontsize=font-4) #Gm blue
-ax1.annotate(text='', xy=( 480, 1.21E6), xytext=(523,39E4), arrowprops=dict(lw=3,arrowstyle='-'))
-ax1.annotate(text=r'WM', xy=(51,7E4), color= '#2C44E8',fontsize=font-4) #Gm blue
-ax1.annotate(text='', xy=( 238, 13E4), xytext=(357, 18E4), arrowprops=dict(lw=3,arrowstyle='-', color = '#2C44E8'))
-ax1.annotate(text=r'CSF', xy=(51,2E1), color= '#BF4DDA', fontsize=font-4) #Gm blue
-ax1.annotate(text='', xy=( 250, 3.2E1), xytext=(372, 7.6E1), arrowprops=dict(lw=3,arrowstyle='-', color = '#BF4DDA'))
-ax1.annotate(text=r'Dura', xy=(51,2.4E3), color= '#FF0000',fontsize=font-4) #Gm blue
-ax1.annotate(text='', xy=( 372, 3.7E3), xytext=(558,5.4E3), arrowprops=dict(lw=3,arrowstyle='-', color = '#FF0000'))
+ax1.annotate(text=r'GM', xy=(2.3E2,1.7E6), color= '#882255', fontsize=font-4) #Gm blue
+ax1.annotate(text='', xy=( 480, 1.21E6), xytext=(523,39E4), arrowprops=dict(lw=3,arrowstyle='-',color='#882255'))
+ax1.annotate(text=r'WM', xy=(51,7E4), color= '#1083D4',fontsize=font-4) #Gm blue
+ax1.annotate(text='', xy=( 238, 13E4), xytext=(357, 18E4), arrowprops=dict(lw=3,arrowstyle='-', color = '#1083D4'))
+ax1.annotate(text=r'CSF', xy=(51,2E1), color= '#FF2C16', fontsize=font-4) #Gm blue
+ax1.annotate(text='', xy=( 250, 3.2E1), xytext=(372, 7.6E1), arrowprops=dict(lw=3,arrowstyle='-', color = '#FF2C16'))
+ax1.annotate(text=r'Dura', xy=(51,2.4E3), color= 'k',fontsize=font-4) #Gm blue
+ax1.annotate(text='', xy=( 372, 3.7E3), xytext=(558,5.4E3), arrowprops=dict(lw=3,arrowstyle='-', color = 'k'))
 
 
 ax1.annotate(text=r'(i)', xy=(1E10,0.5*5.6E6), color= 'k', fontsize=font-4) #Gm blue
@@ -203,5 +203,5 @@ ax2.annotate(text=r'(ii)', xy=(1E10,0.5*1.5E8), color= 'k', fontsize=font-4) #Gm
 #ax1.legend(ncol=2, loc='best', fontsize= font-6)
 
 plt.tight_layout()
-#plt.savefig('Permitivite.pdf',bbox_inches='tight')
+plt.savefig('Permitivite.eps',bbox_inches='tight')
 plt.show()
