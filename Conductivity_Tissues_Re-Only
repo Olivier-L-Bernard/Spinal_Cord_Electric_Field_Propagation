@@ -49,10 +49,16 @@ T3cMg = []
 T2cCSf = []
 pp=[]
 omega2=np.logspace(1,12,num=95, endpoint=True, base=10.0, dtype=None, axis=0) #Range en fréquence (Hz)
+
+
+
+
 for w in omega2: #Calculs de permitivité réel et imaginaire avec loi de Cole-Cole modifié, voir les articles de C. et S. Gabriel 1996
 				 #Autres références pour comparer: Kordic 2023 (Dielectric Spectroscopy Shows...) [WM, GM]; Matkovic 2022 (Complex Permittivity of Ex-Vivo...) [GM, WM]; 
 				 #								   Peynman 2009 (Variation of the Dielectric...)- Conductivité meh; Nowak 2011 (Optimizing a Rodent Model...); Chen 2021 (An Amplitude‑Based Characteristic ) [Dura, CSF];
 				 # 								   Sollehudin2014 (Characterization_of_Human...)
+	iw_eps0 = -1j * 2 * np.pi * w * permvide
+	iw = -1j*2*np.pi*w
 	sigmMG =0
 	sigDu =0
 	sigMb =0
@@ -62,10 +68,10 @@ for w in omega2: #Calculs de permitivité réel et imaginaire avec loi de Cole-C
 	varepDu = 0
 	varepLCF= 0
 	for i in range(len(alphaMG)):
-		varepMG +=  DpermMG[i]/(1+(1j*2*np.pi*w*tauMG[i])**(1-alphaMG[i]))  #Calculs de permitivité réel et imaginaire avec loi de Cole-Cole modifié, voir les articles de C. et S. Gabriel 1996
-		varepDu +=  DpermDu[i]/(1+(1j*2*np.pi*w*tauDu[i])**(1-alphaDu[i]))  #Calculs de permitivité réel et imaginaire avec loi de Cole-Cole modifié, voir les articles de C. et S. Gabriel 1996
-		varepMB +=  DpermMB[i]/(1+(1j*2*np.pi*w*tauMB[i])**(1-alphaMB[i]))  #Calculs de permitivité réel et imaginaire avec loi de Cole-Cole modifié, voir les articles de C. et S. Gabriel 1996
-		varepLCF += DpermLCF[i]/(1+(1j*2*np.pi*w*tauLCF[i])**(1-alphaLCF[i]))  #Calculs de permitivité réel et imaginaire avec loi de Cole-Cole modifié, voir les articles de C. et S. Gabriel 1996
+		varepMG +=  DpermMG[i]/(1+(iw*tauMG[i])**(1-alphaMG[i]))  #Calculs de permitivité réel et imaginaire avec loi de Cole-Cole modifié, voir les articles de C. et S. Gabriel 1996
+		varepDu +=  DpermDu[i]/(1+(iw*tauDu[i])**(1-alphaDu[i]))  #Calculs de permitivité réel et imaginaire avec loi de Cole-Cole modifié, voir les articles de C. et S. Gabriel 1996
+		varepMB +=  DpermMB[i]/(1+(iw*tauMB[i])**(1-alphaMB[i]))  #Calculs de permitivité réel et imaginaire avec loi de Cole-Cole modifié, voir les articles de C. et S. Gabriel 1996
+		varepLCF += DpermLCF[i]/(1+(iw*tauLCF[i])**(1-alphaLCF[i]))  #Calculs de permitivité réel et imaginaire avec loi de Cole-Cole modifié, voir les articles de C. et S. Gabriel 1996
 		sigmMG += 2*np.pi*w*((1j*2*np.pi*w*tauMG[i])**(1-alphaMG[i])).imag*DpermMG[i]/abs(1+(1j*2*np.pi*w*tauMG[i])**(1-alphaMG[i]))**2
 		sigDu +=  2*np.pi*w*((1j*2*np.pi*w*tauDu[i])**(1-alphaDu[i])).imag*DpermDu[i]/abs(1+(1j*2*np.pi*w*tauDu[i])**(1-alphaDu[i]))**2
 		sigMb += 2*np.pi*w*((1j*2*np.pi*w*tauMB[i])**(1-alphaMB[i])).imag*DpermMB[i]/abs(1+(1j*2*np.pi*w*tauMB[i])**(1-alphaMB[i]))**2
@@ -76,15 +82,15 @@ for w in omega2: #Calculs de permitivité réel et imaginaire avec loi de Cole-C
 	sigMb2 = sigmaMB + permvide*sigMb
 	sigLCF2 = sigmaLCF + permvide*sigLCF 
 
-	varepMBB  = perminf + varepMB + sigmaMB / (1j * (w * 2 * np.pi * permvide))
-	varepMGG  = perminf + varepMG + sigmaMG / (1j * (w * 2 * np.pi * permvide))
-	varepDuu  = perminfDu + varepDu + sigmaDu / (1j * (w * 2 * np.pi * permvide))
-	varepLCFF = perminfLCF + varepLCF + sigmaLCF / (1j * (w * 2 * np.pi * permvide))
+	varepMBB  = perminf + varepMB + sigmaMB / iw_eps0 #
+	varepMGG  = perminf + varepMG + sigmaMG / iw_eps0 #
+	varepDuu  = perminfDu + varepDu + sigmaDu / iw_eps0 #
+	varepLCFF = perminfLCF + varepLCF + sigmaLCF / iw_eps0 #
 
-	varepMB2 = varepMBB.real + 1j*abs(varepMBB.imag) 
-	varepMG2 = varepMGG.real + 1j*abs(varepMGG.imag) 
-	varepDu2 = varepDuu.real + 1j*abs(varepDuu.imag)
-	varepLCF2 = varepLCFF.real + 1j*abs(varepLCFF.imag)
+	varepMB2 = varepMBB.real + 1j*(varepMBB.imag) 
+	varepMG2 = varepMGG.real + 1j*(varepMGG.imag) 
+	varepDu2 = varepDuu.real + 1j*(varepDuu.imag)
+	varepLCF2 = varepLCFF.real + 1j*(varepLCFF.imag)
 
 	T4cMgP.append(-1j*2*np.pi*w*permvide*varepMG2) # GM # Cole-Cole model calculates Varep = varep' - i varep", whereas physics is Varep = varep' + i varep" 
 	T4cMgP2.append(-1j*2*np.pi*w*permvide*varepMB2) # WM # the minus sign is there to correct the engineering anotation from permittivity to physicist standard anotation
@@ -99,21 +105,23 @@ plt.yscale('log') #Échelle log pour l'Axe des x
 
 plt.hlines(y=0,xmin=0,xmax=1E15,linewidth=2,color='grey',linestyle='dashed') #Guider l'oeil à 0
 
-T3mg, = plt.plot(omega2,T3cMg, marker='o', markersize=7,  linestyle='dashed',linewidth=2,color='#FF2C16', label='CSF')#MG 3 couches #DC3220 rouge 
-T4Mg2, = plt.plot(omega2,T4cMgP2, marker='>', markersize=7, linestyle='-', linewidth=2,color='#1083D4', label='WM') #MG 4 couches court bleu #1A85FF #88CCEE #DDCC77 #CC6677
-T4Mg, = ax.plot(omega2,T4cMgP, marker='x', markersize=10, linestyle='dotted', linewidth=3,color='#882255', label='GM') #MG 4 couches Long 'black' #994F00 brun
-T2csf, = plt.plot(omega2,T3cMb2,marker='*', markersize=10, linestyle='-',linewidth=2,color='tab:green', label='Dura')#LCF 
+
+T2csf, = plt.plot(omega2,T3cMb2,marker='*', markersize=10, linestyle='-',linewidth=2,color='k', label='Dura')#Durs
+T3mg, = plt.plot(omega2,T3cMg,marker='o', markersize=7,  linestyle='dashed',linewidth=2,color='#FF2C16', label='CSF')#CSF
+T4Mg2, = plt.plot(omega2,T4cMgP2, marker='s',  fillstyle='none', markersize=7, linestyle='-', linewidth=2,color='#1083D4', markeredgecolor='#1083D4', label='WM') #MWM
+T4Mg, = ax.plot(omega2,T4cMgP,marker='x', markersize=10, linestyle='dotted', linewidth=3,color='#882255', label='GM') #MG 
 
 #Paramètre du graphique
-plt.xlabel(r'Frequency (Hz)',fontsize=font) # axe x température
-plt.ylabel(r"$\sigma$ (S/m)",fontsize=font) #axe y delta s
+plt.xlabel(r'Frequency (Hz)',fontsize=font) # axe x f
+plt.ylabel(r"$\sigma$ (S/m)",fontsize=font) #axe y sigma
 
 ax.xaxis.get_minor_locator().set_params(numticks=12, subs=[.1,.2,.3,.4,.5,.6,.7,.8,.9])
 ax.tick_params(which='minor',width=2, length=5)
 
 plt.tick_params(axis='both', which='major',width=3, length=10, labelsize=font)
-plt.xticks([1E1,1E3,1E5,1E7,1E9,1E11])
-
+plt.xticks([1E1,1E2,1E3,1E4,1E5,1E6,1E7,1E8,1E9,1E10,1E11])
+plt.ylim(2E-2,9E1)
 ax.legend(ncol=2, loc='best', frameon= False, fontsize= font-6)
 plt.tight_layout()
+plt.savefig('cond.eps',bbox_inches='tight')
 plt.show() #Montrer le graphique
