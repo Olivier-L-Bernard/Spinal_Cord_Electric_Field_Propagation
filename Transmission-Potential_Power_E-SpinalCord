@@ -125,13 +125,13 @@ def double_trapz(arr_2d):
 # =========================================================================
 for idx, w in enumerate(omega2):
     deuxpif = 2 * np.pi * w
-    iw_eps0 = 1j * deuxpif * permvide
+    iw_eps0 = -1j * deuxpif * permvide
 
     # Calculs Cole-Cole vectorisés sur les 4 termes de relaxation
-    varepMG = np.sum(DpermMG / (1.0 + (1j * deuxpif * tauMG) ** (1.0 - alphaMG)))
-    varepDu = np.sum(DpermDu / (1.0 + (1j * deuxpif * tauDu) ** (1.0 - alphaDu)))
-    varepMB = np.sum(DpermMB / (1.0 + (1j * deuxpif * tauMB) ** (1.0 - alphaMB)))
-    varepLCF = np.sum(DpermLCF / (1.0 + (1j * deuxpif * tauLCF) ** (1.0 - alphaLCF)))
+    varepMG = np.sum(DpermMG / (1.0 + (-1j * deuxpif * tauMG) ** (1.0 - alphaMG)))
+    varepDu = np.sum(DpermDu / (1.0 + (-1j * deuxpif * tauDu) ** (1.0 - alphaDu)))
+    varepMB = np.sum(DpermMB / (1.0 + (-1j * deuxpif * tauMB) ** (1.0 - alphaMB)))
+    varepLCF = np.sum(DpermLCF / (1.0 + (-1j * deuxpif * tauLCF) ** (1.0 - alphaLCF)))
 
     # Permittivités complexes globales
     varepMBB = perminf + varepMB + sigmaMB / iw_eps0
@@ -140,11 +140,11 @@ for idx, w in enumerate(omega2):
     varepDuu = perminfDu + varepDu + sigmaDu / iw_eps0
     varepLCFF = perminfLCF + varepLCF + sigmaLCF / iw_eps0
 
-    varepMB2 = varepMBB.real + 1j * abs(varepMBB.imag)
-    varepMBl2 = varepMBBl.real + 1j * abs(varepMBBl.imag)
-    varepMG2 = varepMGG.real + 1j * abs(varepMGG.imag)
-    varepDu2 = varepDuu.real + 1j * abs(varepDuu.imag)
-    varepLCF2 = varepLCFF.real + 1j * abs(varepLCFF.imag)
+    varepMB2 = varepMBB.real + 1j * (varepMBB.imag)
+    varepMBl2 = varepMBBl.real + 1j * (varepMBBl.imag)
+    varepMG2 = varepMGG.real + 1j * (varepMGG.imag)
+    varepDu2 = varepDuu.real + 1j * (varepDuu.imag)
+    varepLCF2 = varepLCFF.real + 1j * (varepLCFF.imag)
 
     minus_iw_eps0 = -iw_eps0
     sigd = minus_iw_eps0 * varepDu2
@@ -346,12 +346,12 @@ axa.set_ylim(5E-1, 1.75E1)
 axa.set_xscale("log"); axa.set_yscale("log")
 axa.set_xlabel("Frequency (Hz)", fontsize=31)
 #axa.set_ylabel(r"$|\Phi|/|\Phi_0|$ (%)", fontsize=31) #at top of layer (%)", fontsize=31)
-axa.set_ylabel(r"Transmitted $\phi_n (z)$ (%)", fontsize=31) #at top of layer (%)", fontsize=31)
+axa.set_ylabel(r"Transmitted $\phi_n (f)$ (%)", fontsize=31) #at top of layer (%)", fontsize=31)
 for key, lab, kw in curves:
     kw = {"lw": 2, **kw}
     axa.plot(omega2, amp[key]["phi"], label=lab, **kw)
 #axa.legend(frameon=False, fontsize=25, ncol=2)
-plt.annotate(text=r"(i)", xy=(1.5E1, 1.2E1), fontsize=font)
+#plt.annotate(text=r"(i)", xy=(1.5E1, 1.2E1), fontsize=font)
 plt.annotate(text=r"Dura to CSF", xy=(2E3, 4.2E0), color="tab:green", fontsize=font)
 plt.annotate(text=r"Path a", xy=(2E3, 1.55E0), color="k", fontsize=font)
 plt.annotate(text='', xy=(1.917E3, 1.755E0), xytext=(1.091E3, 2.09E0), arrowprops=dict(lw=3, arrowstyle='-', color='k'))
@@ -360,7 +360,8 @@ plt.annotate(text='', xy=(3.659E4, 2.43E0), xytext=(2.178E4, 2.172E0), arrowprop
 plt.annotate(text=r"Path c", xy=(4E4, 1.08E0), color="#1083D4", fontsize=font)
 plt.annotate(text=r"Path d", xy=(2E3, 0.63E0), color="#882255", fontsize=font)
 plt.tight_layout()
-#plt.savefig('VVbabt.eps', bbox_inches='tight')
+plt.savefig('VVbabt.eps', bbox_inches='tight')
+plt.savefig('VVbabt.pdf', bbox_inches='tight')
 
 fig3, axb = plt.subplots(1, 1, figsize=(13, 8))
 axb.tick_params(which='minor', width=2, length=5)
@@ -388,11 +389,12 @@ m = np.arange(1, int(f_max // f0) + 1)
 f_m = m * f0
 
 # Closed-form Fourier coefficients c_m of symmetric biphasic pulse (+V0r, -V0r, 0)
-c_m = (V0r / (1j * 2.0 * np.pi * m)) * (1.0 - np.exp(-1j * 2.0 * np.pi * f_m * pwd)) ** 2
+c_m = (V0r / (-1j * 2.0 * np.pi * m)) * (1.0 - np.exp(1j * 2.0 * np.pi * f_m * pwd)) ** 2
+#c_m = (V0r / (1j * 2.0 * np.pi * m)) * (1.0 - np.exp(-1j * 2.0 * np.pi * f_m * pwd)) ** 2
 
 # Input pulse v_e(t) reconstructed from the same truncated harmonics (fair peak comparison)
 t = np.linspace(0.0, 4.0 * pwd, 2000)
-exp_mt = np.exp(1j * 2.0 * np.pi * np.outer(f_m, t))
+exp_mt = np.exp(-1j * 2.0 * np.pi * np.outer(f_m, t))
 v_e_t = 2.0 * np.real(c_m @ exp_mt)
 
 log_w = np.log10(omega2)
@@ -402,33 +404,40 @@ print(f"\nBiphasic pulse (pwd={pwd*1e6:.0f} us, f0={f0:.0f} Hz, harmonics up to 
 pulse_waveforms = {}
 for key, lab, _ in curves:
     H_grid = np.asarray(amp[key]["H"], dtype=complex)
-    H_m = (np.interp(log_fm, log_w, H_grid.real)
-           + 1j * np.interp(log_fm, log_w, H_grid.imag))
+    H_m = (np.interp(log_fm, log_w, H_grid.real) + 1j * np.interp(log_fm, log_w, H_grid.imag))
 
     phi_m = H_m * c_m
     phi_t = 2.0 * np.real(phi_m @ exp_mt)
-    pulse_waveforms[key] = phi_t/V0r
+
+    v_e_peak = np.max(np.abs(v_e_t))
+
+    pulse_waveforms[key] = phi_t/v_e_peak #V0r
 
     rms_pct = 100.0 * np.sqrt(np.sum(np.abs(phi_m) ** 2) / np.sum(np.abs(c_m) ** 2))
     peak_pct = 100.0 * np.max(np.abs(phi_t)) / np.max(np.abs(v_e_t))
     print(f"  {lab:12s} | RMS ratio = {rms_pct:6.3f}% | Peak ratio = {peak_pct:6.3f}%")
 
+
+linstyleu = ['-','dashed','dotted','dashdot','-']
+ijj=0
 fig4, axp = plt.subplots(1, 1, figsize=(13, 8))
 plt.hlines(y=0, xmin=-10, xmax=610, linewidth=2, color="grey", linestyle="dashed")
 for key, lab, kw in curves:
-    axp.plot(t * 1e6, 100*pulse_waveforms[key], label=lab, lw=3, linestyle=kw["ls"], color=kw["color"])
+    axp.plot(t * 1e6, 100*pulse_waveforms[key], label=lab, lw=3, linestyle= linstyleu[ijj], color=kw["color"]) #)kw["ls"], color=kw["color"])
+    ijj+=1
 axp.set_xlabel(r"Time ($\mu$s)", fontsize=31)
 axp.set_ylabel(r"Transmitted $\phi_n(t)$ (%)", fontsize=31)
-axp.legend(frameon=False, fontsize=22.5, ncol=2)
+axp.annotate(text=r"(i)", xy=(570, 3.35), fontsize=font)
+axp.legend(frameon=False, fontsize=22.3, ncol=2)
 axp.tick_params(which='minor', width=2, length=5)
 axp.tick_params(axis='both', which='major', width=3, length=10, labelsize=31)
 plt.xlim(-10,610)
-plt.ylim(-4.7,4.5)
+plt.ylim(-4.1,4)
 plt.xticks([0,75,150,225,300,375,450,525,600])
 #plt.xticks([0,50,100,150,200,250,300,350,400,450,500,550,600])
 plt.yticks([-4,-3,-2,-1,0,1,2,3,4])
 plt.tight_layout()
 
-#plt.savefig("Pulse_transmitted.eps", bbox_inches="tight")
-#plt.savefig("Pulse_transmitted.pdf", bbox_inches="tight")
+plt.savefig("Pulse_transmitted.eps", bbox_inches="tight")
+plt.savefig("Pulse_transmitted.pdf", bbox_inches="tight")
 plt.show()
