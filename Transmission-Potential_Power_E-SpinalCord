@@ -146,12 +146,12 @@ for idx, w in enumerate(omega2):
     varepDu2 = varepDuu.real + 1j * (varepDuu.imag)
     varepLCF2 = varepLCFF.real + 1j * (varepLCFF.imag)
 
-    minus_iw_eps0 = -iw_eps0
-    sigd = minus_iw_eps0 * varepDu2
-    sigl = minus_iw_eps0 * varepLCF2
-    sigw = minus_iw_eps0 * varepMB2
-    sigwl = minus_iw_eps0 * varepMBl2
-    sigg = minus_iw_eps0 * varepMG2
+    minus_iw_eps0 = iw_eps0
+    sigd = iw_eps0 * varepDu2
+    sigl = iw_eps0 * varepLCF2
+    sigw = iw_eps0 * varepMB2
+    sigwl = iw_eps0 * varepMBl2
+    sigg = iw_eps0 * varepMG2
 
     # Indices de réfraction (Réels et Imaginaires)
     def refractive_index(eps):
@@ -385,45 +385,90 @@ pwd = 300e-6          # phase width (s)
 f0 = 50.0             # pulse repetition rate (Hz); stays inside omega2 = [10, 1e8] Hz
 T_rep = 1.0 / f0
 f_max = 1e6           # Nyquist / upper harmonic cutoff (Hz), safely inside omega2
-m = np.arange(1, int(f_max // f0) + 1)
+
+N_t = 20000
+m_max = min(int(f_max // f0), N_t // 2 - 1)
+m = np.arange(1, m_max + 1)
 f_m = m * f0
 
-# Closed-form Fourier coefficients c_m of symmetric biphasic pulse (+V0r, -V0r, 0)
-c_m = (V0r / (-1j * 2.0 * np.pi * m)) * (1.0 - np.exp(1j * 2.0 * np.pi * f_m * pwd)) ** 2
-#c_m = (V0r / (1j * 2.0 * np.pi * m)) * (1.0 - np.exp(-1j * 2.0 * np.pi * f_m * pwd)) ** 2
+t_pre = 10e-6        # 0 before pulse onset
+t_post = 10e-6       # optional: just sets your plotting window after 2*pwd
 
-# Input pulse v_e(t) reconstructed from the same truncated harmonics (fair peak comparison)
-t = np.linspace(0.0, 4.0 * pwd, 2000)
-exp_mt = np.exp(-1j * 2.0 * np.pi * np.outer(f_m, t))
+t = np.linspace(0.0, T_rep, N_t, endpoint=False)
+v_target = np.zeros_like(t)
+v_target[(t >= t_pre) & (t < t_pre + pwd)] = V0r
+v_target[(t >= t_pre + pwd) & (t < t_pre + 2.0 * pwd)] = -V0r
+
+fft_vals = np.fft.fft(v_target) / N_t
+c_m = fft_vals[m]
+
+exp_mt = np.exp(1j * 2.0 * np.pi * np.outer(f_m, t))
 v_e_t = 2.0 * np.real(c_m @ exp_mt)
 
 log_w = np.log10(omega2)
 log_fm = np.log10(f_m)
 
-print(f"\nBiphasic pulse (pwd={pwd*1e6:.0f} us, f0={f0:.0f} Hz, harmonics up to {f_max*1e-6:.1f} MHz):")
+v_target_peak = np.max(np.abs(v_target)) 
+v_synth_peak = np.max(np.abs(v_e_t))
+print(f"V0r={V0r:.3f}, v_target_peak={v_target_peak:.3f}, v_synth_peak={v_synth_peak:.3f}, ratio={v_synth_peak/V0r:.4f}")
+
+mask_band = (omega2 >= 10.0) & (omega2 <= 1e5)
+for key, lab, _ in curves:
+    Hg = np.asarray(amp[key]["H"], dtype=complex)
+    dphi = np.unwrap(np.angle(Hg[mask_band]))[-1] - np.unwrap(np.angle(Hg[mask_band]))[0]
+    print(f"  {lab:12s} | phi(100kHz)-phi(10Hz) = {dphi:+.3f} rad | |H|(1kHz) = {100*abs(Hg[np.argmin(np.abs(omega2-1e3))]):.3f}%")
+
+#print(f"\nBiphasic pulse (pwd={pwd*1e6:.0f} us, f0={f0:.0f} Hz, harmonics up to {f_max*1e-6:.1f} MHz):")
+
 pulse_waveforms = {}
 for key, lab, _ in curves:
     H_grid = np.asarray(amp[key]["H"], dtype=complex)
-    H_m = (np.interp(log_fm, log_w, H_grid.real) + 1j * np.interp(log_fm, log_w, H_grid.imag))
+    H_m = np.interp(log_fm, log_w, H_grid.real) + 1j * np.interp(log_fm, log_w, H_grid.imag)
 
     phi_m = H_m * c_m
     phi_t = 2.0 * np.real(phi_m @ exp_mt)
 
     v_e_peak = np.max(np.abs(v_e_t))
 
-    pulse_waveforms[key] = phi_t/v_e_peak #V0r
+    pulse_waveforms[key] = phi_t/ v_e_peak #V0r
 
     rms_pct = 100.0 * np.sqrt(np.sum(np.abs(phi_m) ** 2) / np.sum(np.abs(c_m) ** 2))
     peak_pct = 100.0 * np.max(np.abs(phi_t)) / np.max(np.abs(v_e_t))
-    print(f"  {lab:12s} | RMS ratio = {rms_pct:6.3f}% | Peak ratio = {peak_pct:6.3f}%")
 
+#freqs_rfft = np.fft.rfftfreq(N_t, d=t[1] - t[0])   # 0, f0, 2*f0, ..., Nyquist
+#V_rfft = np.fft.rfft(v_target)
+#log_fr = np.log10(np.maximum(freqs_rfft[1:], 1e-30))
+
+#for key, lab, _ in curves:
+    #Hg = np.asarray(amp[key]["H"], dtype=complex)
+
+   # # Interpolate UN-CONJUGATED H onto rfft bins (hold DC / above-grid at nearest edge)
+    #H_rfft = np.ones_like(V_rfft, dtype=complex)
+    #H_rfft[0] = Hg[0]
+    #H_rfft[1:] = ( np.interp(log_fr, log_w, Hg.real) + 1j * np.interp(log_fr, log_w, Hg.imag) )
+
+   # # Optional: zero above f_max to match your harmonic cutoff
+    #H_rfft[freqs_rfft > f_max] = 0.0
+
+    ## 2. Pure forward LTI synthesis (no conj on H_rfft, no conj on V_rfft)
+    #phi_irfft = np.fft.irfft(H_rfft * V_rfft, n=N_t) / V0r
+
+    ## Compare slope & sign against your current pulse_waveforms[key]
+    #mask_p1 = (t >= 0.0) & (t < pwd)
+    #droop_irfft = phi_irfft[mask_p1][-1] - phi_irfft[mask_p1][0]
+    #droop_curr = pulse_waveforms[key][mask_p1][-1] - pulse_waveforms[key][mask_p1][0]
+    #print(f"{lab:12s} | irfft droop={droop_irfft:+.4f} | curr(conj H) droop={droop_curr:+.4f}")
 
 linstyleu = ['-','dashed','dotted','dashdot','-']
 ijj=0
 fig4, axp = plt.subplots(1, 1, figsize=(13, 8))
 plt.hlines(y=0, xmin=-10, xmax=610, linewidth=2, color="grey", linestyle="dashed")
+mask_pre = t < t_pre
 for key, lab, kw in curves:
-    axp.plot(t * 1e6, 100*pulse_waveforms[key], label=lab, lw=3, linestyle= linstyleu[ijj], color=kw["color"]) #)kw["ls"], color=kw["color"])
+    y_plot = 100.0 * pulse_waveforms[key].copy()
+    y_plot[mask_pre] = 0.0   # exact 0 before pulse onset
+    #axp.plot(t * 1e6, 100*pulse_waveforms[key], label=lab, lw=3, linestyle= linstyleu[ijj], color=kw["color"]) #)kw["ls"], color=kw["color"])
+    axp.plot(t * 1e6, y_plot, label=lab, lw=3, linestyle= linstyleu[ijj], color=kw["color"]) #)kw["ls"], color=kw["color"])
     ijj+=1
 axp.set_xlabel(r"Time ($\mu$s)", fontsize=31)
 axp.set_ylabel(r"Transmitted $\phi_n(t)$ (%)", fontsize=31)
@@ -431,10 +476,10 @@ axp.annotate(text=r"(i)", xy=(570, 3.35), fontsize=font)
 axp.legend(frameon=False, fontsize=22.3, ncol=2)
 axp.tick_params(which='minor', width=2, length=5)
 axp.tick_params(axis='both', which='major', width=3, length=10, labelsize=31)
-plt.xlim(-10,610)
-plt.ylim(-4.1,4)
+plt.xlim(0,620)
+plt.ylim(-4.55,4.3)
 plt.xticks([0,75,150,225,300,375,450,525,600])
-#plt.xticks([0,50,100,150,200,250,300,350,400,450,500,550,600])
+
 plt.yticks([-4,-3,-2,-1,0,1,2,3,4])
 plt.tight_layout()
 
